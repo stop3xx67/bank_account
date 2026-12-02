@@ -93,6 +93,3 @@ class BankAccount(AbstractAccount):
         Статус счета : {self.status}
         Баланс и валюта : {self._balance} {self.currency}
         """
-
-obj = BankAccount(name='John Doe', age=30, balance=1000, currency='USD', account_id='2950294315', status='active')
-print(obj)
