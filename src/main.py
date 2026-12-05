@@ -1,4 +1,4 @@
-from models import BankAccount, SavingsAccount, PremiumAccount, InvestmentAccount
+from models import BankAccount, SavingsAccount, PremiumAccount, InvestmentAccount, Bank, Client
 from exceptions import AccountFrozenError, AccountClosedError, InvalidOperationError, InsufficientFundsError
 
 active_account = BankAccount(name='stop3xx', age=30, balance=1000, currency='USD', account_id='2950294315', status='active')
@@ -89,6 +89,38 @@ money_growth = investment_account.project_yearly_growth(percentages)
 print(money_growth)
 
 print(investment_account)
+
+
+bank = Bank()
+
+client1 = Client(
+    full_name='Ivan Ivanov',
+    age=25,
+    phone='123456789',
+    email='ivan@gmail.com',
+    password='password123'
+)
+
+client2 = Client(
+    full_name='Petr Petrov',
+    age=30,
+    phone='987654321',
+    email='petr@gmail.com',
+    password='password456'
+)
+
+bank.add_client(client1)
+bank.add_client(client2)
+
+
+account1 = BankAccount(
+    name=client1.full_name,
+    age=client1.age,
+    balance=5000,
+    currency='USD'
+)
+
+bank.open_account(client1.id, account1)
 
 
 

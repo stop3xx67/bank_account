@@ -1,5 +1,5 @@
-from models import BankAccount, SavingsAccount, PremiumAccount, InvestmentAccount
-
+from models import BankAccount, SavingsAccount, PremiumAccount, InvestmentAccount, Bank, Client
+from datetime import datetime
 from exceptions import (
     AccountFrozenError,
     AccountClosedError,
@@ -7,6 +7,23 @@ from exceptions import (
     InsufficientFundsError
 )
 import pytest
+
+@pytest.fixture
+def client():
+    return Client(
+        full_name='test_user',
+        age=25,
+        phone='123456789',
+        email='test@gmail.com',
+        password='password123'
+    )
+
+
+@pytest.fixture
+def bank(client):
+    bank = Bank()
+    bank.add_client(client)
+    return bank
 
 @pytest.fixture
 def active_account():
@@ -183,9 +200,9 @@ def test_project_yearly_growth(investment_account):
     investment_account.add_investment('etf', 200)
 
     growth_rates = {
-        'stocks': '10%',
-        'bonds': '4%',
-        'etf': '7%'
+        'stocks': 0.10,
+        'bonds': 0.04,
+        'etf': 0.07
     }
 
     total = investment_account.project_yearly_growth(growth_rates)
@@ -225,6 +242,61 @@ def test_investment_account_info(investment_account):
         'etf': 0
     }
 
+def test_add_client(bank, client):
+    assert client.id in bank.clients
+
+
+def test_open_account(bank, client, active_account):
+    bank.open_account(client.id, active_account)
+
+    assert active_account.account_id in client._accounts
+    assert active_account.status == 'active'
+
+
+def test_close_account(bank, client, active_account):
+    bank.open_account(client.id, active_account)
+    bank.withdraw(client.id, active_account.account_id, 1000)
+    bank.close_account(client.id, active_account.account_id)
+
+    assert active_account.status == 'closed'
+
+
+def test_freeze_unfreeze_account(bank, client, active_account):
+    bank.open_account(client.id, active_account)
+
+    bank.freeze_account(client.id, active_account.account_id)
+    assert active_account.status == 'frozen'
+
+    bank.unfreeze_account(client.id, active_account.account_id)
+    assert active_account.status == 'active'
+
+
+def test_authenticate_client(bank, client):
+    assert bank.authenticate_client(client.id, 'password123') is True
+
+
+def test_block_client(bank, client):
+    for _ in range(3):
+        bank.authenticate_client(client.id, 'wrong_password')
+
+    assert client._status == 'blocked'
+    assert client._failed_attempts == 3
+    assert len(bank.suspicious_actions) == 1
+
+
+def test_get_total_balance(bank, client, active_account):
+    bank.open_account(client.id, active_account)
+
+    assert bank.get_total_balance() == {'USD': 1000}
+
+
+def test_get_clients_ranking(bank, client, active_account):
+    bank.open_account(client.id, active_account)
+
+    ranking = bank.get_clients_ranking()
+
+    assert ranking[0]['client_id'] == client.id
+    assert ranking[0]['balance'] == 1000
 
 
 
