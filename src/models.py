@@ -308,6 +308,14 @@ class Bank:
     def suspicious_actions(self):
         return [action.copy() for action in self.__suspicious_actions]
 
+
+    def get_account_by_id(self, account_id):
+        if account_id not in self.__accounts:
+            raise ValueError('Счет не найден')
+
+        return self.__accounts[account_id]
+    
+
     def _mark_suspicious_action(self, client_id, reason):
         self.__suspicious_actions.append({
             'client_id': client_id,
@@ -371,7 +379,7 @@ class Bank:
         if account.account_id in self.__accounts:
             raise ValueError('Счет уже существует')
 
-        if (account.owner_data['name'] != client.full_name or account.owner_data['age'] != client.age):
+        if (account.owner_data['name'] not in client.full_name or account.owner_data['age'] != client.age):
             raise ValueError('Данные владельца не совпадают')
 
         account._status = 'active'
@@ -508,3 +516,224 @@ class Bank:
             reverse=True
         )
             
+
+
+class Transaction:
+    def __init__(self, transaction_type, amount, currency, sender_id, receiver_id, scheduled_at=None):
+        self.transaction_id = generate_client_id()
+        self.transaction_type = transaction_type
+        self.amount = amount
+        self.currency = currency
+        self.sender_id = sender_id
+        self.receiver_id = receiver_id
+        self._commission_rate = 0
+        self._commission = 0
+        self._transaction_status = 'pending'
+        self._failure_reason = None
+        self.priority = None
+        self._created_at = datetime.now()
+        self._scheduled_at = scheduled_at
+        self._processed_at = None
+        self.retry_count = 0
+
+
+
+class TransactionQueue:
+    def __init__(self):
+        self.transactions = dict()
+
+
+    def add_transaction(self, sender_account, transaction: Transaction):
+        transaction.priority = self._get_priority(sender_account)
+        self.transactions[transaction.transaction_id] = transaction
+
+
+    def _get_priority(self, sender_account):
+        if isinstance(sender_account, PremiumAccount):
+            return 1
+        
+        elif type(sender_account) in (SavingsAccount, InvestmentAccount):
+            return 2
+        
+        elif isinstance(sender_account, BankAccount):
+            return 3
+        
+        else:
+            raise ValueError("Неизвестный тип счета")
+
+
+    def get_next_transaction(self):
+        available_transactions = []
+
+        for transaction in self.transactions.values():
+            if transaction._scheduled_at is None or datetime.now() >= transaction._scheduled_at:
+                available_transactions.append(transaction)
+
+        if not available_transactions:
+            return None
+
+        transaction = min(
+            available_transactions,
+            key=lambda t: t.priority
+            )
+
+        del self.transactions[transaction.transaction_id]
+
+        return transaction
+    
+
+    def get_cancelled_transactions(self, transaction_id):
+        if transaction_id not in self.transactions:
+            raise ValueError("Транзакция не найдена")
+
+        transaction = self.transactions[transaction_id]
+
+        if transaction._transaction_status != 'pending':
+            raise ValueError("Транзакция уже выполнена или отменена")
+
+        transaction._transaction_status = 'cancelled'
+
+        del self.transactions[transaction_id]
+
+        return transaction
+
+
+
+class TransactionProcessor:
+    def __init__(self, bank: Bank, queue: TransactionQueue):
+        self.bank = bank
+        self.queue = queue
+        self._transactions_errors = []
+
+        self.exchange_rates = {
+            'USD': 1,
+            'EUR': 0.9,
+            'RUB': 90,
+            'KZT': 500,
+            'CNY': 7.2
+        }
+
+
+    def _calculate_comission(self, transaction: Transaction):
+        if transaction.transaction_type == 'external':
+            return transaction.amount * 0.01
+        return 0
+
+
+    def convertation_currency(self, amount, currency_from, currency_to):
+        if currency_from == currency_to:
+            return amount
+
+        usd_amount_from = amount / self.exchange_rates[currency_from]
+
+        amount_to = self.exchange_rates[currency_to] * usd_amount_from
+
+        return round(amount_to, 2)
+
+
+    def _execute_transaction(self, transaction: Transaction):
+        account_from = self.bank.get_account_by_id(transaction.sender_id)
+        account_to = self.bank.get_account_by_id(transaction.receiver_id)
+
+        account_from._check_status(account_from.status)
+        account_to._check_status(account_to.status)
+
+        old_balance_account_from = account_from._balance
+        old_balance_account_to = account_to._balance
+
+        comission = self._calculate_comission(transaction)
+
+        total_amount = transaction.amount + comission
+
+        converted_amount = self.convertation_currency(
+            transaction.amount,
+            account_from.currency,
+            account_to.currency
+        )
+
+        try:
+            account_from.withdraw(total_amount)
+            account_to.deposit(converted_amount)
+
+        except Exception:
+            account_from._balance = old_balance_account_from
+            account_to._balance = old_balance_account_to
+            raise
+
+        transaction._commission = comission
+
+
+    def process_transaction(self, transaction: Transaction):
+        if transaction._transaction_status != 'pending':
+            raise InvalidOperationError('Транзакция уже обработана')
+
+        transaction._transaction_status = 'proccesing'
+
+        for attempt in range(3):
+            try:
+                self._execute_transaction(transaction)
+                transaction._transaction_status = 'success'
+                transaction._failure_reason = None
+
+                break
+
+            except (ConnectionError, TimeoutError) as ex:
+                transaction._failure_reason = str(ex)
+
+                if attempt == 2:
+                    transaction._transaction_status = 'failed'
+
+                    self._transactions_errors.append({
+                        'Причина': transaction._failure_reason,
+                        'Дата': datetime.now(),
+                        'Счет отправителя': transaction.sender_id,
+                    })
+
+                else: 
+                    transaction.retry_count += 1
+
+
+            except Exception as ex:
+                transaction._transaction_status = 'failed'
+                transaction._failure_reason = str(ex)
+                self._transactions_errors.append({
+                    'Причина': transaction._failure_reason,
+                    'Дата': datetime.now(),
+                    'Счет отправителя': transaction.sender_id,
+                    })
+
+                break
+
+            transaction._processed_at = datetime.now()
+
+
+    def procces_queue(self):
+        processed_transactions = []
+
+        while True:
+            transaction = self.queue.get_next_transaction()
+
+            if transaction is None:
+                break
+
+            self.process_transaction(transaction)
+
+            processed_transactions.append(transaction)
+
+        return processed_transactions
+
+
+    
+
+        
+
+
+        
+
+        
+
+    
+
+
+        
+

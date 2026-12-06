@@ -1,4 +1,4 @@
-from models import BankAccount, SavingsAccount, PremiumAccount, InvestmentAccount, Bank, Client
+from models import BankAccount, SavingsAccount, PremiumAccount, InvestmentAccount, Bank, Client, Transaction, TransactionProcessor, TransactionQueue
 from datetime import datetime
 from exceptions import (
     AccountFrozenError,
@@ -7,6 +7,15 @@ from exceptions import (
     InsufficientFundsError
 )
 import pytest
+
+@pytest.fixture
+def queue():
+    return TransactionQueue()
+
+@pytest.fixture
+def processor(bank, queue):
+    return TransactionProcessor(bank, queue)
+
 
 @pytest.fixture
 def client():

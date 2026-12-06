@@ -1,4 +1,4 @@
-from models import BankAccount, SavingsAccount, PremiumAccount, InvestmentAccount, Bank, Client
+from models import BankAccount, SavingsAccount, PremiumAccount, InvestmentAccount, Bank, Client, Transaction, TransactionProcessor, TransactionQueue
 from exceptions import AccountFrozenError, AccountClosedError, InvalidOperationError, InsufficientFundsError
 
 active_account = BankAccount(name='stop3xx', age=30, balance=1000, currency='USD', account_id='2950294315', status='active')
@@ -79,9 +79,9 @@ except InsufficientFundsError as e:
 
 
 percentages = {
-    'stocks': '5%',
-    'bonds': '7%',
-    'etf': '10%'
+    'stocks': 0.05,
+    'bonds': 0.07,
+    'etf': 0.10
 }
 
 
@@ -123,7 +123,82 @@ account1 = BankAccount(
 bank.open_account(client1.id, account1)
 
 
+account2 = BankAccount(
+    name=client2.full_name,
+    age=client2.age,
+    balance=200,
+    currency='EUR'
+)
 
+account3 = PremiumAccount(
+    name=client1.full_name,
+    age=client1.age,
+    balance=100,
+    currency='USD'
+)
+
+account4 = BankAccount(
+    name=client2.full_name,
+    age=client2.age,
+    balance=500,
+    currency='USD'
+)
+
+bank.open_account(client2.id, account2)
+bank.open_account(client1.id, account3)
+bank.open_account(client2.id, account4)
+
+bank.freeze_account(client2.id, account4.account_id)
+
+
+queue = TransactionQueue()
+processor = TransactionProcessor(bank, queue)
+
+
+transactions = [
+    Transaction('internal', 100, 'USD', account1.account_id, account2.account_id),
+    Transaction('external', 200, 'USD', account1.account_id, account2.account_id),
+    Transaction('internal', 45, 'EUR', account2.account_id, account1.account_id),
+    Transaction('internal', 200, 'USD', account3.account_id, account1.account_id),
+    Transaction('internal', 50, 'USD', account1.account_id, account3.account_id),
+    Transaction('internal', 100, 'USD', account4.account_id, account1.account_id),
+    Transaction('internal', 20, 'USD', account1.account_id, account4.account_id),
+    Transaction('internal', 10000, 'USD', account1.account_id, account2.account_id),
+    Transaction('internal', 90, 'EUR', account2.account_id, account3.account_id),
+    Transaction('external', 50, 'USD', account3.account_id, account2.account_id)
+]
+
+
+for transaction in transactions:
+    sender_account = bank.get_account_by_id(transaction.sender_id)
+    queue.add_transaction(sender_account, transaction)
+
+
+results = processor.procces_queue()
+
+
+for transaction in results:
+    print(f"""
+    ID: {transaction.transaction_id}
+    Тип: {transaction.transaction_type}
+    Сумма: {transaction.amount} {transaction.currency}
+    Приоритет: {transaction.priority}
+    Комиссия: {transaction._commission}
+    Статус: {transaction._transaction_status}
+    Причина отказа: {transaction._failure_reason}
+    """)
+
+
+print('Ошибки транзакций:')
+
+for error in processor._transactions_errors:
+    print(error)
+
+
+print('Итоговые балансы:')
+
+for account in [account1, account2, account3, account4]:
+    print(account)
 
 
     

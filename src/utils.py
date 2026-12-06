@@ -16,8 +16,8 @@ def validate_owner_data(name, age):
         raise ValueError("Возраст должен быть целым числом не меньше 18")
 
 def validate_account_id(account_id):
-    if account_id is not None and (type(account_id) is not str or len(account_id) != 10 or not account_id.isdigit()):
-        raise ValueError("ID счета должен быть строкой из 10 цифр")
+    if account_id is not None and (type(account_id) is not str or len(account_id) != 10):
+        raise ValueError("ID счета должен быть строкой из 10 значений")
 
 def generate_account_id():
     import uuid
@@ -29,5 +29,5 @@ def generate_client_id():
     id = ""
     for _ in range(10):
         id += str(random.randint(1, 5))
-        return id
+    return id
 
