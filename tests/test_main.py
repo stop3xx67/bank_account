@@ -1,10 +1,13 @@
-from models import BankAccount, SavingsAccount, PremiumAccount, InvestmentAccount, Bank, Client, Transaction, TransactionProcessor, TransactionQueue
+from models import BankAccount, SavingsAccount, PremiumAccount, InvestmentAccount, Bank, Client, Transaction, TransactionProcessor, TransactionQueue, AuditLog, RiskAnalyzer
 from datetime import datetime
+import models
+import json
 from exceptions import (
     AccountFrozenError,
     AccountClosedError,
     InvalidOperationError,
-    InsufficientFundsError
+    InsufficientFundsError,
+    HighRiskError
 )
 import pytest
 
@@ -309,6 +312,260 @@ def test_get_clients_ranking(bank, client, active_account):
 
 
 
+@pytest.fixture
+def day5_log():
+    return AuditLog()
 
 
+@pytest.fixture
+def day5_risk():
+    return RiskAnalyzer()
+
+
+@pytest.fixture
+def day5_system(monkeypatch):
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 7, 12, 0)
+
+    monkeypatch.setattr(models, 'datetime', FixedDatetime)
+
+    bank = Bank()
+    queue = TransactionQueue()
+    risk = RiskAnalyzer()
+    log = AuditLog()
+
+    client1 = Client(
+        'Ivan Ivanov', 25,
+        '123456789', 'ivan@mail.com', '1234'
+    )
+
+    client2 = Client(
+        'Petr Petrov', 30,
+        '987654321', 'petr@mail.com', '5678'
+    )
+
+    bank.add_client(client1)
+    bank.add_client(client2)
+
+    account1 = BankAccount('Ivan', 25, 50000, 'USD')
+    account2 = BankAccount('Petr', 30, 1000, 'USD')
+
+    bank.open_account(client1.id, account1)
+    bank.open_account(client2.id, account2)
+
+    processor = TransactionProcessor(bank, queue, risk, log)
+
+    return bank, risk, log, processor, client1, account1, account2
+
+
+def test_day5_add_log(day5_log):
+    day5_log.add_log('INFO', 'Операция', '111', '123')
+
+    assert len(day5_log._logs) == 1
+    assert day5_log._logs[0]['Уровень'] == 'INFO'
+    assert day5_log._logs[0]['ID транзакции'] == '123'
+
+
+def test_day5_invalid_log_level(day5_log):
+    with pytest.raises(ValueError):
+        day5_log.add_log('INVALID', 'Ошибка', '111', '123')
+
+
+def test_day5_filter_logs(day5_log):
+    day5_log.add_log('INFO', 'Операция', '111', '123')
+    day5_log.add_log('ERROR', 'Ошибка', '111', '456')
+    day5_log.add_log('WARNING', 'Предупреждение', '222', '789')
+
+    result = day5_log.filter_logs(level='ERROR')
+
+    assert len(result) == 1
+    assert result[0]['Уровень'] == 'ERROR'
+    assert result[0]['ID транзакции'] == '456'
+
+
+def test_day5_error_statistics(day5_log):
+    day5_log.add_log('INFO', 'Операция', '111', '123')
+    day5_log.add_log('WARNING', 'Предупреждение', '111', '456')
+    day5_log.add_log('ERROR', 'Ошибка', '222', '789')
+
+    result = day5_log.get_error_statistics()
+
+    assert result['total_logs'] == 3
+    assert result['info'] == 1
+    assert result['warning'] == 1
+    assert result['error'] == 1
+
+
+def test_day5_save_log(day5_log, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    day5_log.add_log('INFO', 'Операция', '111', '123')
+    day5_log.save_to_file()
+
+    file = tmp_path / 'audit_log.txt'
+
+    assert file.exists()
+
+    with open(file, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+
+    assert len(data) == 1
+    assert data[0]['Уровень'] == 'INFO'
+
+
+def test_day5_low_risk(day5_risk):
+    transaction = Transaction(
+        'internal', 100, 'USD', '111', '222'
+    )
+
+    transaction._created_at = datetime(2026, 12, 7, 12, 0)
+
+    day5_risk.analyze_transaction(transaction)
+
+    assert transaction._risk_level == 'low'
+    assert transaction._risk_score == 20
+
+
+def test_day5_medium_risk(day5_risk):
+    transaction = Transaction(
+        'internal', 100, 'USD', '111', '222'
+    )
+
+    transaction._created_at = datetime(2026, 12, 7, 2, 0)
+
+    day5_risk.analyze_transaction(transaction)
+
+    assert transaction._risk_level == 'medium'
+    assert transaction._risk_score == 50
+
+
+def test_day5_high_risk(day5_risk):
+    transaction = Transaction(
+        'internal', 15000, 'USD', '111', '222'
+    )
+
+    transaction._created_at = datetime(2026, 12, 7, 12, 0)
+
+    day5_risk.analyze_transaction(transaction)
+
+    assert transaction._risk_level == 'high'
+    assert transaction._risk_score == 60
+
+
+def test_day5_transaction_history(day5_risk):
+    transaction = Transaction(
+        'internal', 100, 'USD', '111', '222'
+    )
+
+    day5_risk.add_transaction(transaction)
+
+    assert transaction in day5_risk._transaction_history
+
+
+def test_day5_duplicate_transaction(day5_risk):
+    transaction = Transaction(
+        'internal', 100, 'USD', '111', '222'
+    )
+
+    day5_risk.add_transaction(transaction)
+
+    with pytest.raises(ValueError):
+        day5_risk.add_transaction(transaction)
+
+
+def test_day5_successful_transaction(day5_system):
+    bank, risk, log, processor, client, account1, account2 = day5_system
+
+    transaction = Transaction(
+        'internal', 100, 'USD',
+        account1.account_id,
+        account2.account_id
+    )
+
+    processor.process_transaction(transaction)
+
+    assert transaction._transaction_status == 'success'
+    assert account1._balance == 49900
+    assert account2._balance == 1100
+    assert transaction._processed_at is not None
+
+
+def test_day5_block_high_risk(day5_system):
+    bank, risk, log, processor, client, account1, account2 = day5_system
+
+    transaction = Transaction(
+        'internal', 15000, 'USD',
+        account1.account_id,
+        account2.account_id
+    )
+
+    with pytest.raises(HighRiskError):
+        processor.process_transaction(transaction)
+
+    assert transaction._transaction_status == 'failed'
+    assert transaction._risk_level == 'high'
+    assert transaction._failure_reason == 'Высокий риск'
+    assert transaction._processed_at is not None
+    assert account1._balance == 50000
+    assert account2._balance == 1000
+
+
+def test_day5_suspicious_transactions(day5_risk):
+    low = Transaction('internal', 100, 'USD', '111', '222')
+    medium = Transaction('internal', 200, 'USD', '111', '222')
+    high = Transaction('internal', 15000, 'USD', '111', '222')
+
+    low._risk_level = 'low'
+    medium._risk_level = 'medium'
+    high._risk_level = 'high'
+
+    day5_risk.add_transaction(low)
+    day5_risk.add_transaction(medium)
+    day5_risk.add_transaction(high)
+
+    result = day5_risk.get_suspicious_transactions()
+
+    assert len(result) == 2
+    assert medium in result
+    assert high in result
+    assert low not in result
+
+
+def test_day5_empty_suspicious_transactions(day5_risk):
+    assert day5_risk.get_suspicious_transactions() == []
+
+
+def test_day5_client_risk_profile(day5_system):
+    bank, risk, log, processor, client, account1, account2 = day5_system
+
+    transaction = Transaction(
+        'internal', 100, 'USD',
+        account1.account_id,
+        account2.account_id
+    )
+
+    processor.process_transaction(transaction)
+
+    profile = risk.get_client_risk_profile(client.id, bank)
+
+    assert profile['client_id'] == client.id
+    assert profile['total_transactions'] == 1
+    assert profile['low_risk_transactions'] == 1
+    assert profile['medium_risk_transactions'] == 0
+    assert profile['high_risk_transactions'] == 0
+    assert profile['average_risk_score'] == 20
+
+
+def test_day5_empty_client_profile(day5_system):
+    bank, risk, log, processor, client, account1, account2 = day5_system
+
+    profile = risk.get_client_risk_profile(client.id, bank)
+
+    assert profile['total_transactions'] == 0
+    assert profile['low_risk_transactions'] == 0
+    assert profile['medium_risk_transactions'] == 0
+    assert profile['high_risk_transactions'] == 0
+    assert profile['average_risk_score'] == 0
 

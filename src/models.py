@@ -1,5 +1,6 @@
+from __future__ import annotations
 from abc import ABC, abstractmethod
-from exceptions import AccountFrozenError, AccountClosedError, InvalidOperationError, InsufficientFundsError
+from exceptions import AccountFrozenError, AccountClosedError, InvalidOperationError, InsufficientFundsError, HighRiskError
 from utils import (
     validate_account_id,
     validate_owner_data,
@@ -8,7 +9,8 @@ from utils import (
     generate_account_id,
     generate_client_id
 )
-from datetime import datetime
+from datetime import datetime, timedelta
+import json
 
 class AbstractAccount(ABC):
     def __init__(self, account_id, name, age, balance, currency, status):
@@ -309,6 +311,11 @@ class Bank:
         return [action.copy() for action in self.__suspicious_actions]
 
 
+    def get_client_accounts(self, client_id):
+        client = self._get_client(client_id)
+        return client._accounts[:]
+
+
     def get_account_by_id(self, account_id):
         if account_id not in self.__accounts:
             raise ValueError('Счет не найден')
@@ -335,6 +342,7 @@ class Bank:
             raise InvalidOperationError(
                 'Операции запрещены с 00:00 до 05:00'
             )
+
 
     def _get_client(self, client_id):
         if client_id not in self.__clients:
@@ -379,7 +387,7 @@ class Bank:
         if account.account_id in self.__accounts:
             raise ValueError('Счет уже существует')
 
-        if (account.owner_data['name'] not in client.full_name or account.owner_data['age'] != client.age):
+        if (account.owner_data['name'] != client.full_name.split()[0] or account.owner_data['age'] != client.age):
             raise ValueError('Данные владельца не совпадают')
 
         account._status = 'active'
@@ -535,6 +543,8 @@ class Transaction:
         self._scheduled_at = scheduled_at
         self._processed_at = None
         self.retry_count = 0
+        self._risk_score = 0
+        self._risk_level = None
 
 
 
@@ -600,9 +610,11 @@ class TransactionQueue:
 
 
 class TransactionProcessor:
-    def __init__(self, bank: Bank, queue: TransactionQueue):
+    def __init__(self, bank: Bank, queue: TransactionQueue, risk: RiskAnalyzer, log: AuditLog):
         self.bank = bank
         self.queue = queue
+        self.risk = risk
+        self.log = log
         self._transactions_errors = []
 
         self.exchange_rates = {
@@ -634,6 +646,9 @@ class TransactionProcessor:
     def _execute_transaction(self, transaction: Transaction):
         account_from = self.bank.get_account_by_id(transaction.sender_id)
         account_to = self.bank.get_account_by_id(transaction.receiver_id)
+
+        if account_from.currency != transaction.currency:
+            raise InvalidOperationError('Невозможно перевести деньги в другую валюту')
 
         account_from._check_status(account_from.status)
         account_to._check_status(account_to.status)
@@ -669,11 +684,53 @@ class TransactionProcessor:
 
         transaction._transaction_status = 'proccesing'
 
+        self.risk.analyze_transaction(transaction)
+        self.risk.add_transaction(transaction)
+
+        if transaction._risk_level == 'high':
+            transaction._transaction_status = 'failed'
+            transaction._failure_reason = 'Высокий риск'
+            transaction._processed_at = datetime.now()
+            self.log.add_log(
+                'ERROR',
+                'Высокий риск',
+                transaction.sender_id,
+                transaction.transaction_id
+                )
+
+            raise HighRiskError('Высокий риск')
+
+
+        if transaction._risk_level == 'medium':
+            self.log.add_log(
+                'WARNING',
+                'Средний риск',
+                transaction.sender_id,
+                transaction.transaction_id
+                )
+
+        
+        if transaction._risk_level == 'low':
+            self.log.add_log(
+                'INFO',
+                'Низкий риск',
+                transaction.sender_id,
+                transaction.transaction_id
+                )
+
+
         for attempt in range(3):
             try:
                 self._execute_transaction(transaction)
                 transaction._transaction_status = 'success'
                 transaction._failure_reason = None
+
+                self.log.add_log(
+                    'INFO',
+                    'Транзакция успешно выполнена',
+                    transaction.sender_id,
+                    transaction.transaction_id
+                    )
 
                 break
 
@@ -689,9 +746,22 @@ class TransactionProcessor:
                         'Счет отправителя': transaction.sender_id,
                     })
 
-                else: 
+                    self.log.add_log(
+                        'ERROR',
+                        str(ex),
+                        transaction.sender_id,
+                        transaction.transaction_id
+                        )
+                else:
                     transaction.retry_count += 1
 
+                    self.log.add_log(
+                        'WARNING',
+                        'Повторная попытка выполнения транзакции',
+                        transaction.sender_id,
+                        transaction.transaction_id
+                        )
+                   
 
             except Exception as ex:
                 transaction._transaction_status = 'failed'
@@ -702,9 +772,16 @@ class TransactionProcessor:
                     'Счет отправителя': transaction.sender_id,
                     })
 
+                self.log.add_log(
+                    'ERROR',
+                    str(ex),
+                    transaction.sender_id,
+                    transaction.transaction_id
+                    )
+
                 break
 
-            transaction._processed_at = datetime.now()
+        transaction._processed_at = datetime.now()
 
 
     def procces_queue(self):
@@ -716,11 +793,217 @@ class TransactionProcessor:
             if transaction is None:
                 break
 
-            self.process_transaction(transaction)
+            try:
+                self.process_transaction(transaction)
+            except HighRiskError:
+                pass
 
             processed_transactions.append(transaction)
 
         return processed_transactions
+
+
+
+class AuditLog:
+    def __init__(self):
+        self._logs = []
+        self._errors = ['INFO', 'WARNING', 'ERROR']
+
+
+    def add_log(self, level, message, sender_id, transaction_id):
+        if level not in self._errors:
+            raise ValueError("Неверный уровень логирования")
+    
+        self._logs.append({
+            'Уровень': level,
+            'Сообщение': message,
+            'ID аккаунта отправителя': sender_id,
+            'ID транзакции': transaction_id,
+            'Время': datetime.now(),
+            'ID лога': generate_account_id()
+            })
+
+
+    def save_to_file(self):
+        with open('audit_log.txt', 'w', encoding='utf-8') as file:
+            json.dump(self._logs,
+                      file,
+                      ensure_ascii=False,
+                      indent=4,
+                      default=str
+                      )
+
+
+    def filter_logs(self, level=None, transaction_id=None):
+        result = []
+
+        for log in self._logs:
+            if level is not None and log['Уровень'] != level:
+                continue
+
+            if transaction_id is not None and log['ID транзакции'] != transaction_id:
+                continue
+
+            result.append(log)
+
+        return result
+
+
+    def get_error_statistics(self):
+        logs_stats = {
+            'total_logs': len(self._logs),
+            'info': 0,
+            'warning': 0,
+            'error': 0
+            }
+
+        for log in self._logs:
+            if log['Уровень'] == 'INFO':
+                logs_stats['info'] += 1
+            if log['Уровень'] == 'WARNING':
+                logs_stats['warning'] += 1
+            if log['Уровень'] == 'ERROR':
+                logs_stats['error'] += 1
+
+        return logs_stats
+
+
+
+class RiskAnalyzer:
+    def __init__(self):
+        self._transaction_history = []
+
+        self.exchange_rates = {
+                            'USD': 1,
+                            'EUR': 0.9,
+                            'RUB': 90,
+                            'KZT': 500,
+                            'CNY': 7.2
+                        }
+
+
+    def add_transaction(self, transaction: Transaction):
+        if transaction in self._transaction_history:
+            raise ValueError("Транзакция уже была добавлена")
+        self._transaction_history.append(transaction)
+
+
+    def _check_amount(self, transaction: Transaction):
+        if transaction.amount / self.exchange_rates[transaction.currency] > 10000:
+            return 40
+        return 0
+
+
+    def _check_frequency(self, transaction: Transaction):
+        time_now = datetime.now()
+        count = 0
+
+        for trans in self._transaction_history:
+            if trans.sender_id == transaction.sender_id and time_now - trans._created_at < timedelta(minutes=5):
+                count += 1
+
+        return 30 if count >= 4 else 0
+
+
+    def _check_new_receiver(self, transaction: Transaction):
+        for trans in self._transaction_history:
+            if (
+                trans.sender_id == transaction.sender_id
+                and trans.receiver_id == transaction.receiver_id
+                and trans._transaction_status == 'success'
+                ):
+                return 0
+        return 20
+
+
+    def _check_night_operations(self, transaction: Transaction):
+        return 30 if transaction._created_at.hour in range(0, 5) else 0
+
+
+    def analyze_transaction(self, transaction: Transaction):
+        score = (
+            self._check_frequency(transaction)
+            + self._check_amount(transaction)
+            + self._check_new_receiver(transaction)
+            + self._check_night_operations(transaction)
+            )
+
+        if score >= 60:
+            transaction._risk_level = 'high' 
+        elif 30 <= score < 60:
+            transaction._risk_level = 'medium'
+        else:
+            transaction._risk_level = 'low'
+
+        transaction._risk_score = score
+
+
+    def get_suspicious_transactions(self):
+        res = []
+
+        for trans in self._transaction_history:
+            if trans._risk_level in ('high', 'medium'):
+                res.append(trans)
+
+        return res
+
+
+    def get_client_risk_profile(self, client_id, bank: Bank):
+        accounts = bank.get_client_accounts(client_id)
+
+        transactions = []
+
+        for transaction in self._transaction_history:
+            if transaction.sender_id in accounts:
+                transactions.append(transaction)
+
+        total_transactions = len(transactions)
+        low_risk = 0
+        medium_risk = 0
+        high_risk = 0
+
+        risk_score = 0
+
+        for transaction in transactions:
+            risk_score += transaction._risk_score
+
+            if transaction._risk_level == 'low':
+                low_risk += 1
+            if transaction._risk_level == 'medium':
+                medium_risk += 1
+            if transaction._risk_level == 'high':
+                high_risk += 1
+
+        average_risk_score = risk_score / total_transactions if transactions else 0
+
+        profile = {
+            'total_transactions': total_transactions,
+            'low_risk_transactions': low_risk,
+            'medium_risk_transactions': medium_risk,
+            'high_risk_transactions': high_risk,
+            'average_risk_score': average_risk_score,
+            'client_id': client_id
+            }
+
+        return profile
+
+        
+
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
 
 
     
