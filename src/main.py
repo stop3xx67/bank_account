@@ -118,7 +118,7 @@ def simulate_transactions(bank: Bank, transactions: list):
 
 
 def show_client_accounts(bank: Bank, client_id: str):
-    client = bank.get_client_by_id(client_id)
+    client = bank._get_client(client_id)
 
     if not client._accounts:
         print('Клиент не имеет счетов')
@@ -136,7 +136,7 @@ def show_client_accounts(bank: Bank, client_id: str):
 
 
 def show_client_history(bank: Bank, client_id: str, results: list):
-    client = bank.get_client_by_id(client_id)
+    client = bank._get_client(client_id)
 
     if not client._accounts:
         print('Клиент не имеет счетов')
