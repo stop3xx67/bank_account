@@ -307,6 +307,10 @@ class Bank:
         return self.__clients.copy()
 
     @property
+    def accounts(self):
+        return self.__accounts.copy()
+
+    @property
     def suspicious_actions(self):
         return [action.copy() for action in self.__suspicious_actions]
 
@@ -986,6 +990,8 @@ class RiskAnalyzer:
             }
 
         return profile
+
+
 
         
 

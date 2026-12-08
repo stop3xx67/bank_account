@@ -19,401 +19,242 @@ from exceptions import (
     InsufficientFundsError
 )
 
+import random
 
-# ==================== DAY 1 ====================
 
-active_account = BankAccount(
-    name='stop3xx', age=30, balance=1000,
-    currency='USD', account_id='2950294315',
-    status='active'
-)
+def initialize_bank():
+    bank = Bank()
 
-frozen_account = BankAccount(
-    name='stop3xx', age=30, balance=1000,
-    currency='USD', account_id='2950294316',
-    status='frozen'
-)
+    client1 = Client('Ivan Ivanov', 25, '79000000001', 'ivan@mail.com', 'password1')
+    client2 = Client('Petr Petrov', 30, '79000000002', 'petr@mail.com', 'password2')
+    client3 = Client('Alex Smirnov', 35, '79000000003', 'alex@mail.com', 'password3')
+    client4 = Client('Anna Sokolova', 28, '79000000004', 'anna@mail.com', 'password4')
+    client5 = Client('Dmitry Volkov', 40, '79000000005', 'dmitry@mail.com', 'password5')
+    client6 = Client('Maria Popova', 32, '79000000006', 'maria@mail.com', 'password6')
+    client7 = Client('Max Orlov', 45, '79000000007', 'max@mail.com', 'password7')
 
-try:
-    frozen_account.deposit(100)
-except AccountFrozenError as e:
-    print(e)
+    clients = [
+        client1, client2, client3, client4,
+        client5, client6, client7
+    ]
 
-try:
-    frozen_account.withdraw(100)
-except AccountFrozenError as e:
-    print(e)
+    for client in clients:
+        bank.add_client(client)
 
-try:
-    active_account.withdraw(2000)
-except InsufficientFundsError as e:
-    print(e)
+    account1 = BankAccount('Ivan', 25, 50000, 'USD')
+    account2 = BankAccount('Petr', 30, 15000, 'EUR')
+    account3 = BankAccount('Alex', 35, 300000, 'RUB')
+    account4 = BankAccount('Anna', 28, 5000, 'USD')
 
-active_account.deposit(500)
-active_account.withdraw(200)
+    account5 = SavingsAccount('Ivan', 25, 20000, 'USD')
+    account6 = SavingsAccount('Dmitry', 40, 35000, 'EUR')
+    account7 = SavingsAccount('Maria', 32, 10000, 'USD')
 
-print(active_account)
-print(frozen_account)
+    account8 = PremiumAccount('Petr', 30, 60000, 'EUR')
+    account9 = PremiumAccount('Alex', 35, 80000, 'USD')
+    account10 = PremiumAccount('Max', 45, 120000, 'USD')
 
+    account11 = InvestmentAccount('Dmitry', 40, 150000, 'USD')
+    account12 = InvestmentAccount('Max', 45, 200000, 'USD')
 
-# ==================== DAY 2 ====================
+    bank.open_account(client1.id, account1)
+    bank.open_account(client2.id, account2)
+    bank.open_account(client3.id, account3)
+    bank.open_account(client4.id, account4)
 
-savings_account = SavingsAccount(
-    name='stop3xx', age=30, balance=5000,
-    currency='USD', account_id='2950294318',
-    status='active'
-)
+    bank.open_account(client1.id, account5)
+    bank.open_account(client5.id, account6)
+    bank.open_account(client6.id, account7)
 
-premium_account = PremiumAccount(
-    name='stop3xx', age=30, balance=1000,
-    currency='USD', account_id='2950294317',
-    status='active'
-)
-
-investment_account = InvestmentAccount(
-    name='stop3xx', age=30, balance=1000000,
-    currency='USD', account_id='2950294319',
-    status='active'
-)
-
-try:
-    savings_account.withdraw(4500)
-except InsufficientFundsError as e:
-    print(e)
-
-savings_account.apply_monthly_interest()
-savings_account.apply_monthly_interest()
-savings_account.apply_monthly_interest()
-
-savings_account.deposit(1000)
-savings_account.withdraw(500)
-
-print(savings_account)
-
-premium_account.withdraw(500)
-
-try:
-    premium_account.withdraw(100000000000)
-except InvalidOperationError as e:
-    print(e)
-
-premium_account.deposit(45000)
-premium_account.withdraw(50000)
-
-print(premium_account)
-
-investment_account.add_investment('stocks', 100000)
-investment_account.add_investment('bonds', 50000)
-investment_account.add_investment('etf', 200000)
-
-try:
-    investment_account.add_investment('reserves', 10000)
-except ValueError as e:
-    print(e)
-
-try:
-    investment_account.add_investment('stocks', -20000)
-except InvalidOperationError as e:
-    print(e)
-
-try:
-    investment_account.add_investment('stocks', 20000000)
-except InsufficientFundsError as e:
-    print(e)
-
-percentages = {
-    'stocks': 0.05,
-    'bonds': 0.07,
-    'etf': 0.10
-}
-
-money_growth = investment_account.project_yearly_growth(percentages)
-
-print(money_growth)
-print(investment_account)
-
-
-# ==================== DAY 3 ====================
-
-bank = Bank()
-
-client1 = Client(
-    full_name='Ivan Ivanov',
-    age=25,
-    phone='123456789',
-    email='ivan@gmail.com',
-    password='password123'
-)
-
-client2 = Client(
-    full_name='Petr Petrov',
-    age=30,
-    phone='987654321',
-    email='petr@gmail.com',
-    password='password456'
-)
-
-bank.add_client(client1)
-bank.add_client(client2)
-
-account1 = BankAccount(
-    name=client1.full_name.split()[0],
-    age=client1.age,
-    balance=5000,
-    currency='USD'
-)
-
-account2 = BankAccount(
-    name=client2.full_name.split()[0],
-    age=client2.age,
-    balance=200,
-    currency='EUR'
-)
-
-account3 = PremiumAccount(
-    name=client1.full_name.split()[0],
-    age=client1.age,
-    balance=100,
-    currency='USD'
-)
-
-account4 = BankAccount(
-    name=client2.full_name.split()[0],
-    age=client2.age,
-    balance=500,
-    currency='USD'
-)
-
-bank.open_account(client1.id, account1)
-bank.open_account(client2.id, account2)
-bank.open_account(client1.id, account3)
-bank.open_account(client2.id, account4)
-
-bank.freeze_account(client2.id, account4.account_id)
-
-
-# ==================== DAY 4 ====================
-
-queue = TransactionQueue()
-risk = RiskAnalyzer()
-log = AuditLog()
-
-processor = TransactionProcessor(bank, queue, risk, log)
-
-transactions = [
-    Transaction(
-        'internal', 100, 'USD',
-        account1.account_id, account2.account_id
-    ),
-    Transaction(
-        'external', 200, 'USD',
-        account1.account_id, account2.account_id
-    ),
-    Transaction(
-        'internal', 45, 'EUR',
-        account2.account_id, account1.account_id
-    ),
-    Transaction(
-        'internal', 200, 'USD',
-        account3.account_id, account1.account_id
-    ),
-    Transaction(
-        'internal', 50, 'USD',
-        account1.account_id, account3.account_id
-    ),
-    Transaction(
-        'internal', 100, 'USD',
-        account4.account_id, account1.account_id
-    ),
-    Transaction(
-        'internal', 20, 'USD',
-        account1.account_id, account4.account_id
-    ),
-    Transaction(
-        'internal', 10000, 'USD',
-        account1.account_id, account2.account_id
-    ),
-    Transaction(
-        'internal', 90, 'EUR',
-        account2.account_id, account3.account_id
-    ),
-    Transaction(
-        'external', 50, 'USD',
-        account3.account_id, account2.account_id
-    )
-]
+    bank.open_account(client2.id, account8)
+    bank.open_account(client3.id, account9)
+    bank.open_account(client7.id, account10)
 
+    bank.open_account(client5.id, account11)
+    bank.open_account(client7.id, account12)
 
-# ==================== DAY 5 ====================
+    return bank
 
-# Добавляем подозрительную транзакцию
 
-high_risk_transaction = Transaction(
-    'internal',
-    15000,
-    'USD',
-    account1.account_id,
-    account2.account_id
-)
+def generate_transactions(bank: Bank) -> list[Transaction]:
+    transactions = []
+    types = ['internal', 'external']
+    currency = ['RUB', 'USD', 'EUR', 'KZT', 'CNY']
 
-transactions.append(high_risk_transaction)
+    accounts = list(bank.accounts.values())
 
+    for _ in range(40):
+        account1, account2 = random.sample(accounts, 2)
+        amount = random.randint(1, 20000)
+        transaction_type = random.choice(types)
+        currency = account1.currency
+        transaction = Transaction(transaction_type, amount, currency, account1.account_id, account2.account_id)
+        transactions.append(transaction)
 
-# Добавляем транзакции в очередь
+    return transactions
 
-for transaction in transactions:
-    sender_account = bank.get_account_by_id(
-        transaction.sender_id
-    )
 
-    queue.add_transaction(sender_account, transaction)
+def simulate_transactions(bank: Bank, transactions: list):
+    queue = TransactionQueue()
+    log = AuditLog()
+    risk = RiskAnalyzer()
 
+    processor = TransactionProcessor(bank, queue, risk, log)
 
-# Обрабатываем очередь
+    for transaction in transactions:
+        sender_account = bank.get_account_by_id(transaction.sender_id)
 
-results = processor.procces_queue()
+        queue.add_transaction(sender_account, transaction)
 
+        log.add_log('INFO',
+                    'Транзакция добавлена в очередь',
+                    transaction.sender_id,
+                    transaction.transaction_id
+                    )
 
-# Выводим результаты всех транзакций
+    results = processor.procces_queue()
 
-print('\n========== РЕЗУЛЬТАТЫ ТРАНЗАКЦИЙ ==========')
+    return results, risk, log
 
-for transaction in results:
-    print(f"""
-    ID: {transaction.transaction_id}
-    Тип: {transaction.transaction_type}
-    Сумма: {transaction.amount} {transaction.currency}
-    Приоритет: {transaction.priority}
-    Комиссия: {transaction._commission}
-    Статус: {transaction._transaction_status}
-    Причина отказа: {transaction._failure_reason}
-    Баллы риска: {transaction._risk_score}
-    Уровень риска: {transaction._risk_level}
-    Повторные попытки: {transaction.retry_count}
-    Время завершения: {transaction._processed_at}
-    """)
 
+def show_client_accounts(bank: Bank, client_id: str):
+    client = bank.get_client_by_id(client_id)
 
-# Ошибки транзакций
+    if not client._accounts:
+        print('Клиент не имеет счетов')
+        return
 
-print('\n========== ОШИБКИ ТРАНЗАКЦИЙ ==========')
 
-for error in processor._transactions_errors:
-    print(error)
+    for account_id in client._accounts:
+        account = bank.get_account_by_id(account_id)
 
+        print(f'ID счета: {account.account_id}')
+        print(f'Владелец: {account.owner_data}')
+        print(f'Баланс: {account._balance}')
+        print(f'Валюта: {account.currency}')
+        print(f'Статус: {account.status}')
 
-# Итоговые балансы
 
-print('\n========== ИТОГОВЫЕ БАЛАНСЫ ==========')
+def show_client_history(bank: Bank, client_id: str, results: list):
+    client = bank.get_client_by_id(client_id)
 
-for account in [account1, account2, account3, account4]:
-    print(account)
+    if not client._accounts:
+        print('Клиент не имеет счетов')
+        return
 
+    accounts = client._accounts
 
-# Отчёт по подозрительным транзакциям
+    trans_of_this_client = []
 
-print('\n========== ПОДОЗРИТЕЛЬНЫЕ ТРАНЗАКЦИИ ==========')
+    for transaction in results:
+        if transaction.sender_id in accounts or transaction.receiver_id in accounts:
+            trans_of_this_client.append(transaction)
 
-suspicious_transactions = risk.get_suspicious_transactions()
+    for transaction in trans_of_this_client:
+        print(f'ID: {transaction.transaction_id}')
+        print(f'Сумма: {transaction.amount} {transaction.currency}')
+        print(f'Статус: {transaction._transaction_status}')
+        print(f'Риск: {transaction._risk_level}')
+        print(f'Причина отказа: {transaction._failure_reason}')
 
-for transaction in suspicious_transactions:
-    print(f"""
-    ID: {transaction.transaction_id}
-    Сумма: {transaction.amount} {transaction.currency}
-    Отправитель: {transaction.sender_id}
-    Получатель: {transaction.receiver_id}
-    Баллы риска: {transaction._risk_score}
-    Уровень риска: {transaction._risk_level}
-    Статус: {transaction._transaction_status}
-    Причина отказа: {transaction._failure_reason}
-    """)
 
+def show_risk_operation(bank: Bank, client_id: str, results: list):
+    client = bank._get_client(client_id)
 
-# Риск-профили клиентов
+    if not client._accounts:
+        print('Клиент не имеет счетов')
+        return []
 
-print('\n========== РИСК-ПРОФИЛЬ ПЕРВОГО КЛИЕНТА ==========')
+    trans_of_this_client = []
 
-profile1 = risk.get_client_risk_profile(client1.id, bank)
+    for transaction in results:
+        if transaction._risk_level in ('high', 'medium') and (transaction.sender_id in client._accounts or transaction.receiver_id in client._accounts):
+            trans_of_this_client.append(transaction)
 
-for key, value in profile1.items():
-    print(f'{key}: {value}')
+    for transaction in trans_of_this_client:
+        print(f'ID: {transaction.transaction_id}')
+        print(f'Сумма: {transaction.amount} {transaction.currency}')
+        print(f'Статус: {transaction._transaction_status}')
+        print(f'Риск: {transaction._risk_level}')
+        print(f'Причина отказа: {transaction._failure_reason}')
 
 
-print('\n========== РИСК-ПРОФИЛЬ ВТОРОГО КЛИЕНТА ==========')
 
-profile2 = risk.get_client_risk_profile(client2.id, bank)
+def show_top_clients(bank: Bank):
+    results = bank.get_clients_ranking(currency='USD')
 
-for key, value in profile2.items():
-    print(f'{key}: {value}')
+    print(results[:3])
 
 
-# Статистика ошибок
+def show_transaction_statistics(results: list):
+    total_amount = 0
+    success_transactions = 0
+    failed_transactions = 0
 
-print('\n========== СТАТИСТИКА ЛОГОВ ==========')
+    for transaction in results:
+        total_amount += transaction.amount
 
-statistics = log.get_error_statistics()
+        if transaction._transaction_status == 'success':
+            success_transactions += 1
+        if transaction._transaction_status == 'failed':
+            failed_transactions += 1
 
-for key, value in statistics.items():
-    print(f'{key}: {value}')
+    statistics = {
+        'total_transactions': len(results),
+        'success_transactions': success_transactions,
+        'failed_transactions': failed_transactions,
+        'success_rate': success_transactions / len(results) if len(results) else 0,
+        'failure_rate': failed_transactions / len(results) if len(results) else 0
+        }
 
+    print(statistics)
 
-# Фильтрация журнала
 
-print('\n========== INFO ==========')
+def show_total_amount(bank: Bank):
+    total = bank.get_total_balance()
+    print(f"Общий баланс банка: {total}")
 
-for record in log.filter_logs(level='INFO'):
-    print(record)
 
 
-print('\n========== WARNING ==========')
+if __name__ == '__main__':
+    bank = initialize_bank()
 
-for record in log.filter_logs(level='WARNING'):
-    print(record)
+    transactions = generate_transactions(bank)
 
+    results, risk, log = simulate_transactions(bank, transactions)
 
-print('\n========== ERROR ==========')
+    client_id = random.choice(list(bank.clients))
 
-for record in log.filter_logs(level='ERROR'):
-    print(record)
+    print('\nСчета клиента:')
+    show_client_accounts(bank, client_id)
 
+    print('\nИстория клиента:')
+    show_client_history(bank, client_id, results)
 
-# Сохранение журнала в файл
+    print('\nПодозрительные операции:')
+    show_risk_operation(bank, client_id, results)
 
-log.save_to_file()
+    print('\nТоп-3 клиентов:')
+    show_top_clients(bank)
 
-print('\nЖурнал аудита успешно сохранён')
+    print('\nСтатистика транзакций:')
+    show_transaction_statistics(results)
 
+    print('\nОбщий баланс банка:')
+    show_total_amount(bank)
 
-# Проверки Day 5
+    log.save_to_file()
 
-print('\n========== ПРОВЕРКИ DAY 5 ==========')
 
-assert high_risk_transaction._risk_level == 'high'
-assert high_risk_transaction._transaction_status == 'failed'
-assert high_risk_transaction._failure_reason == 'Высокий риск'
 
-assert len(results) == len(transactions)
 
-assert any(
-    transaction._transaction_status == 'success'
-    for transaction in results
-)
 
-assert all(
-    transaction._processed_at is not None
-    for transaction in results
-)
 
-assert all(
-    transaction._risk_level in ('medium', 'high')
-    for transaction in suspicious_transactions
-)
 
-assert (
-    statistics['total_logs']
-    == statistics['info']
-    + statistics['warning']
-    + statistics['error']
-)
+    
 
-print('Все демонстрационные проверки Day 5 пройдены!')
+
+
+
+
+        
