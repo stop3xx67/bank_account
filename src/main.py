@@ -41,22 +41,22 @@ def initialize_bank():
     for client in clients:
         bank.add_client(client)
 
-    account1 = BankAccount('Ivan', 25, 50000, 'USD')
-    account2 = BankAccount('Petr', 30, 15000, 'EUR')
-    account3 = BankAccount('Alex', 35, 300000, 'RUB')
-    account4 = BankAccount('Anna', 28, 5000, 'USD')
+    account1 = BankAccount('Ivan Ivanov', 25, 50000, 'USD')
+    account2 = BankAccount('Petr Petrov', 30, 15000, 'EUR')
+    account3 = BankAccount('Alex Smirnov', 35, 300000, 'RUB')
+    account4 = BankAccount('Anna Sokolova', 28, 5000, 'USD')
 
-    account5 = SavingsAccount('Ivan', 25, 20000, 'USD')
-    account6 = SavingsAccount('Dmitry', 40, 35000, 'EUR')
-    account7 = SavingsAccount('Maria', 32, 10000, 'USD')
+    account5 = SavingsAccount('Ivan Ivanov', 25, 20000, 'USD')
+    account6 = SavingsAccount('Dmitry Volkov', 40, 35000, 'EUR')
+    account7 = SavingsAccount('Maria Popova', 32, 10000, 'USD')
 
-    account8 = PremiumAccount('Petr', 30, 60000, 'EUR')
-    account9 = PremiumAccount('Alex', 35, 80000, 'USD')
-    account10 = PremiumAccount('Max', 45, 120000, 'USD')
+    account8 = PremiumAccount('Petr Petrov', 30, 60000, 'EUR')
+    account9 = PremiumAccount('Alex Smirnov', 35, 80000, 'USD')
+    account10 = PremiumAccount('Max Orlov', 45, 120000, 'USD')
 
-    account11 = InvestmentAccount('Dmitry', 40, 150000, 'USD')
-    account12 = InvestmentAccount('Max', 45, 200000, 'USD')
-
+    account11 = InvestmentAccount('Dmitry Volkov', 40, 150000, 'USD')
+    account12 = InvestmentAccount('Max Orlov', 45, 200000, 'USD')
+    
     bank.open_account(client1.id, account1)
     bank.open_account(client2.id, account2)
     bank.open_account(client3.id, account3)

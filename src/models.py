@@ -22,6 +22,7 @@ class AbstractAccount(ABC):
         self.currency = currency
         self._balance = balance
         self._status = status
+        self._balance_history = [balance]
 
 
     @abstractmethod
@@ -315,6 +316,15 @@ class Bank:
         return [action.copy() for action in self.__suspicious_actions]
 
 
+    def get_account_owner(self, account_id):
+        for client in self.clients.values():
+            if account_id in client._accounts:
+                return client
+
+        raise ValueError('Счет не найден')
+
+
+
     def get_client_accounts(self, client_id):
         client = self._get_client(client_id)
         return client._accounts[:]
@@ -391,7 +401,7 @@ class Bank:
         if account.account_id in self.__accounts:
             raise ValueError('Счет уже существует')
 
-        if (account.owner_data['name'] != client.full_name.split()[0] or account.owner_data['age'] != client.age):
+        if (account.owner_data['name'] != client.full_name or account.owner_data['age'] != client.age):
             raise ValueError('Данные владельца не совпадают')
 
         account._status = 'active'
@@ -502,7 +512,23 @@ class Bank:
             totals[account.currency] += account._balance
 
         return totals
-                
+
+
+    def get_total_balance_of_client(self, client_id):
+        totals = {}
+        client = self._get_client(client_id)
+
+        for account_id in client._accounts:
+            account = self.__accounts[account_id]
+
+            if account.currency not in totals:
+                totals[account.currency] = 0
+
+            totals[account.currency] += account._balance
+
+        return totals
+
+
 
     def get_clients_ranking(self, currency='USD'):
         ranking = []
@@ -650,9 +676,12 @@ class TransactionProcessor:
     def _execute_transaction(self, transaction: Transaction):
         account_from = self.bank.get_account_by_id(transaction.sender_id)
         account_to = self.bank.get_account_by_id(transaction.receiver_id)
+        client = self.bank.get_account_owner(transaction.sender_id)
 
         if account_from.currency != transaction.currency:
             raise InvalidOperationError('Невозможно перевести деньги в другую валюту')
+
+        self.bank._check_operation_time(client.id)
 
         account_from._check_status(account_from.status)
         account_to._check_status(account_to.status)
@@ -680,6 +709,11 @@ class TransactionProcessor:
             raise
 
         transaction._commission = comission
+
+        account_from._balance_history.append(account_from._balance)
+
+        if account_to is not account_from:
+            account_to._balance_history.append(account_to._balance)
 
 
     def process_transaction(self, transaction: Transaction):
@@ -990,6 +1024,125 @@ class RiskAnalyzer:
             }
 
         return profile
+
+
+    def get_client_transaction_history(self, client_id, bank: Bank):
+        transactions = []
+
+        for trans in self._transaction_history:
+            if trans.sender_id == client_id or trans.receiver_id == client_id:
+                transactions.append(trans)
+
+        return transactions
+
+
+    def get_client_succesful_operations(self, client_id, bank: Bank):
+        transactions = []
+
+        for trans in self._transaction_history:
+            if (trans.sender_id == client_id or trans.receiver_id == client_id) and trans._transaction_status == 'success':
+                transactions.append(trans)
+
+        return transactions
+
+
+    def get_client_failed_operations(self, client_id, bank: Bank):
+        transactions = []
+
+        for trans in self._transaction_history:
+            if (trans.sender_id == client_id or trans.receiver_id == client_id) and trans._transaction_status == 'failed':
+                transactions.append(trans)
+
+        return transactions
+
+
+    def get_successful_operations_rate(self, bank: Bank):
+        total_operations = len(self._transaction_history)
+        succesful_operations = 0
+
+        if total_operations == 0:
+            return 0
+
+        for client_id in bank.clients:
+            success = self.get_client_succesful_operations(client_id, bank)
+            succesful_operations += len(success)
+
+        return total_operations / succesful_operations
+
+
+    def get_failed_operations_rate(self, bank: Bank):
+        total_operations = len(self._transaction_history)
+        failed_operations = 0
+
+        if total_operations == 0:
+            return 0
+
+        for client_id in bank.clients:
+            failed = self.get_client_failed_operations(client_id, bank)
+            failed_operations += len(failed)
+
+        return total_operations / failed_operations
+
+
+    def get_risked_transactions(self):
+        transactions = []
+
+        for trans in self._transaction_history:
+            if trans._risk_level in ('high', 'medium'):
+                transactions.append(trans)
+
+        return transactions
+
+
+    def get_low_risk_operations(self):
+        transactions = []
+
+        for trans in self._transaction_history:
+            if trans._risk_level == 'low':
+                transactions.append(trans)
+
+        return transactions
+
+
+    def get_high_risk_operations(self):
+        transactions = []
+    
+        for trans in self._transaction_history:
+            if trans._risk_level == 'high':
+                transactions.append(trans)
+
+        return transactions
+
+
+    def get_medium_risk_operations(self):
+        transactions = []
+
+        for trans in self._transaction_history:
+            if trans._risk_level == 'medium':
+                transactions.append(trans)
+
+        return transactions
+
+
+    def get_average_risk_score(self):
+        risk_scores = [trans._risk_score for trans in self._transaction_history]
+
+        if risk_scores:
+            return sum(risk_scores) / len(risk_scores)
+
+        return 0
+
+
+    def get_suspicious_transactions_of_client(self, client_id, bank: Bank):
+        transactions = []
+
+        for trans in self._transaction_history:
+            if trans._risk_level in ('high', 'medium') and (client_id == trans.sender_id or client_id == trans.receiver_id):
+                transactions.append(trans)
+
+        return transactions
+
+
 
 
 
